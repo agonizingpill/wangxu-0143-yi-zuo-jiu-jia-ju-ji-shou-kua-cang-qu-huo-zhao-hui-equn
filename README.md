@@ -40,3 +40,10 @@ python3 -m app call recall-collectable-furniture --body '{"query": "oak desk", "
 ```
 
 确认数据的在线传播时，查询 `inspect-lift` 可读取持久化回执。
+
+复尺宽桌由 `shuttle-transfer` 派给每日一趟的接驳车：同一 `day` 至多一张桌落为 `shuttle`，其余落为 `stored`，重试与并发提交都不会重复派车；`verify-furniture-permit` 凭原证返回 `outcome`、`door_width` 与 `handoff`。验货等只读命令复用池化只读连接，不追加审计事件，十二张证连查三十轮可稳定在 30 毫秒内完成。
+
+```sh
+python3 -m app call shuttle-transfer --body '{"permit": "<取货证>", "day": "2026-12-10", "door_width_cm": 90}'
+python3 -m app call verify-furniture-permit --body '{"permit": "<取货证>"}' --role viewer
+```

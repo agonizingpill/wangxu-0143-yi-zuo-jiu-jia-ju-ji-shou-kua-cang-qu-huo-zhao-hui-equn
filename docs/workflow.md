@@ -14,3 +14,17 @@
 
 
 `reserve-furniture-collection` 携带 `handoff`、`day`、`buyer`、`vehicle_width_cm` 与所见 `lot_revision`。一次只能为一个取货人预留。`verify-furniture-permit` 按 `permit` 重验。发现禁止寄售时由管理员提交 `block-furniture-sale` 的 `lot` 和 `notice`。
+
+## 照原数补登与复尺
+
+`furniture-lot` 携带与当前版本完全相同的业务字段重登时不开新版本（即使 `source` 不同），下游取货证不会因 `lot_revision` 失配而失效。只有尺寸、价格、分类、材质或寄售协议确实变化才产生新版本。复尺改尺寸后，需用新的 `expected_revision` 重新提交对应 `lift-check`，把工位挂到新 lot 版本上；原取货证仍然有效，`verify-furniture-permit` 按工位当前链路重验，不再因版本递增误判 `source_revised`。
+
+## 接驳车派位
+
+复尺后宽于自提车门的桌子，由操作员提交 `shuttle-transfer`，字段为 `permit`、`day`（缺省取当天）与可选 `door_width_cm`（缺省 90 厘米，即合作社接驳车车门）。接驳车每天只跑一趟、只装一张桌：
+
+- 桌子宽于接驳车门时直接落为 `stored`（留仓待运），不占用当天车次；
+- 当天车次尚未占用且桌子放得下时落为 `shuttle`，先到先得；
+- 车次已被占用后，后来的申请落为 `stored`。
+
+同一取货证的重复申请回放既有派位，数据库唯一索引保证并发提交也只会落一张 `shuttle`。`inspect-shuttle-transfer` 按 `permit` 查派位，`list-shuttle-transfer` 分页列出全部派位。`verify-furniture-permit` 对已派位的证返回 `outcome`（`shuttle` 或 `stored`）、实际 `door_width` 与 `handoff`（`shuttle` 或 `warehouse`），凭原证查到的去向与派车记录一致。

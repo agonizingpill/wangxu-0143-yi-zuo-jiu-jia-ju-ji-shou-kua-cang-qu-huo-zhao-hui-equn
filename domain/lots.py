@@ -57,6 +57,14 @@ def apply(conn, body, role):
         'agreements_revision': agreements["revision"],
         **outcome,
     }
+    # 照原数补登：业务字段与当前版本完全一致时不开新版本，
+    # 否则下游取货证会因 lot_revision 失配而在验货时失效。
+    unchanged_fields = (
+        'category', 'material', 'length_cm', 'depth_cm', 'ask',
+        'transfer_width', 'label', 'agreements_ref', 'agreements_revision',
+    )
+    if old is not None and not old["withdrawn"] and all(old[key] == record[key] for key in unchanged_fields):
+        return dict(current(conn, reference))
     save(conn, reference, observed + 1, 0, source, observed or None, record)
     return dict(current(conn, reference))
 

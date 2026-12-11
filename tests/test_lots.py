@@ -27,6 +27,16 @@ class LotsTests(BusinessCase):
         self.assertEqual(failure.exception.status, 400)
         self.assertIsNone(lots.current(self.conn, "wrong-type"))
 
+    def test_identical_recopy_does_not_open_a_revision(self):
+        ref = self.payload["ref"]
+        before = lots.current(self.conn, ref)
+        recopy = lots.apply(self.conn, {**self.payload, "expected_revision": 1, "source": "recopy desk"}, "operator")
+        after = lots.current(self.conn, ref)
+        self.assertEqual(recopy["revision"], 1)
+        self.assertEqual(after["revision"], before["revision"])
+        self.assertEqual(after["recorded_at"], before["recorded_at"])
+        self.assertEqual(lots.history(self.conn, {"ref": ref}, "operator")["revisions"], [dict(before)])
+
     def test_stale_editor_does_not_replace_current_revision(self):
         with self.assertRaises(BusinessError) as failure:
             lots.apply(self.conn, self.payload, "operator")
@@ -35,7 +45,7 @@ class LotsTests(BusinessCase):
 
     def test_revision_chain_retains_source_and_paginates(self):
         ref = self.payload["ref"]
-        row = lots.apply(self.conn, {**self.payload, "expected_revision": 1, "source": "proof review"}, "operator")
+        row = lots.apply(self.conn, {**self.payload, "expected_revision": 1, "ask": 200, "source": "proof review"}, "operator")
         self.assertEqual((row["revision"], row["prior"], row["source"]), (2, 1, "proof review"))
         history = lots.history(self.conn, {"ref": ref, "before_revision": 2, "limit": 1}, "operator")
         self.assertEqual([previous["revision"] for previous in history["revisions"]], [1])

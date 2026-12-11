@@ -7,6 +7,30 @@ import sqlite3
 from runtime import auth, storage
 from runtime.errors import BusinessError
 
+# 纯读命令不改变业务状态：走只读事务，不占用写锁，也不追加审计事件。
+# 逐证验货这类高频读路径因此不会触发逐次提交的磁盘同步开销。
+READ_ONLY_COMMANDS = frozenset({
+    'inspect-consignment-depot',
+    'history-consignment-depot',
+    'list-consignment-depot',
+    'inspect-consign-agreement',
+    'history-consign-agreement',
+    'list-consign-agreement',
+    'inspect-furniture-lot',
+    'history-furniture-lot',
+    'list-furniture-lot',
+    'inspect-pickup-slot',
+    'history-pickup-slot',
+    'list-pickup-slot',
+    'inspect-lift-check',
+    'history-lift-check',
+    'list-lift-check',
+    'recall-collectable-furniture',
+    'verify-furniture-permit',
+    'inspect-shuttle-transfer',
+    'list-shuttle-transfer',
+})
+
 
 def operations():
     return import_module("domain.commands").OPERATIONS
@@ -38,6 +62,10 @@ def invoke(command, body, role, path=None, request_key=None):
     # Authorization-sensitive reads must see the currently committed policy.
     if command in getattr(domain, "NO_REPLAY", ()):
         request_key = None
+    read_only = command in READ_ONLY_COMMANDS
+    if read_only:
+        with storage.transaction(path, write=False, pooled=True) as conn:
+            return json.loads(canonical(handler(conn, body, role)))
     with storage.transaction(path) as conn:
         if request_key:
             old = conn.execute(

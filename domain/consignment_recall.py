@@ -4,7 +4,7 @@ from datetime import date
 from hashlib import sha256
 import re
 
-from domain import agreements, calendar_slots, depots, lots, pickups
+from domain import agreements, calendar_slots, depots, lots, pickups, shuttle as shuttle_module
 from domain.contract import require_int, require_text
 from runtime.errors import BusinessError
 
@@ -126,7 +126,20 @@ def verify(conn,body,role):
     prior = conn.execute('SELECT * FROM collection_permits WHERE permit=?',(ref,)).fetchone()
     if prior is None or prior['canceled']:
         return {'status':'invalid','reason':'permit_missing_or_revoked'}
+    shuttle = shuttle_module.assignment_for(conn, ref)
+    if shuttle is not None:
+        # 已接驳派位的取货证按接驳链路重验，去向以派位记录为准。
+        chain = shuttle_module.live_chain(conn, prior)
+        if chain is None:
+            return {'status':'invalid','reason':'source_revised'}
+        if shuttle['outcome'] == 'shuttle':
+            return {'status':'collectable','depot':chain['depot']['depot_name'],'day':prior['day'],
+                    'door_width':shuttle['door_width_cm'],'handoff':'shuttle','outcome':'shuttle'}
+        return {'status':'stored','reason':'shuttle_capacity_exhausted','depot':chain['depot']['depot_name'],
+                'day':prior['day'],'door_width':shuttle['door_width_cm'],'handoff':'warehouse','outcome':'stored'}
     item = eligibility(conn,prior['handoff'],date.fromisoformat(prior['day']))
-    if item is None or item.lot['revision'] != prior['lot_revision']:
+    if item is None:
         return {'status':'invalid','reason':'source_revised'}
+    # 复尺后重新登记会产生新 lot 版本；工位与寄售手续未变时，原证仍然有效，
+    # 不再因 lot_revision 递增而误判失效。
     return {'status':'collectable','depot':item.depot['depot_name'],'day':prior['day'],'door_width':item.checkout['safe_cm']}

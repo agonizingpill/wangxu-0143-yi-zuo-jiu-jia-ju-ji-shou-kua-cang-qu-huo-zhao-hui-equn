@@ -62,7 +62,7 @@ NO_REPLAY = frozenset({
 })
 
 
-from domain import consignment_recall
+from domain import consignment_recall, shuttle
 OPERATIONS['recall-collectable-furniture'] = (consignment_recall.query, ('viewer', 'operator', 'admin'))
 NO_REPLAY = NO_REPLAY | {'recall-collectable-furniture'}
 
@@ -71,3 +71,8 @@ OPERATIONS['reserve-furniture-collection'] = (consignment_recall.reserve, TEAM)
 OPERATIONS['block-furniture-sale'] = (consignment_recall.block, ADMIN)
 OPERATIONS['verify-furniture-permit'] = (consignment_recall.verify, ALL)
 NO_REPLAY = NO_REPLAY | {'reserve-furniture-collection','verify-furniture-permit'}
+
+OPERATIONS['shuttle-transfer'] = (shuttle.apply, TEAM)
+OPERATIONS['inspect-shuttle-transfer'] = (shuttle.inspect, ALL)
+OPERATIONS['list-shuttle-transfer'] = (shuttle.available, ALL)
+NO_REPLAY = NO_REPLAY | {'inspect-shuttle-transfer', 'list-shuttle-transfer'}
